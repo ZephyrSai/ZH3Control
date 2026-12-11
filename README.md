@@ -40,7 +40,7 @@ A lightweight native SwiftUI / AppKit / CoreAudio macOS menubar controller for t
 
 ## Installation (Prebuilt Release)
 
-1. Download `ZH3Control-v1.1.0-macOS-arm64.zip` from the [Releases](https://github.com/ZephyrSai/ZH3Control/releases) page and unzip it.
+1. Download `ZH3Control-v1.1.1-macOS-arm64.zip` from the [Releases](https://github.com/ZephyrSai/ZH3Control/releases) page and unzip it.
 2. Move `ZH3Control.app` to `/Applications`.
 3. If macOS Gatekeeper blocks the first launch on another Mac, clear the quarantine attribute in Terminal:
    ```bash

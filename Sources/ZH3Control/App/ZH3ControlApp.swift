@@ -13,25 +13,80 @@ struct ZH3ControlAppEntry {
     }
 }
 
+private final class MenubarPanel: NSPanel {
+    var onEscape: (() -> Void)?
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+
+    override func cancelOperation(_ sender: Any?) {
+        onEscape?()
+    }
+}
+
+private final class MenubarHostingController: NSHostingController<PopoverRootView> {
+    var onLayoutSizeChange: ((CGSize) -> Void)?
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        onLayoutSizeChange?(view.fittingSize)
+    }
+}
+
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
-    private var popover: NSPopover!
+    private var panel: MenubarPanel!
+    private var backdropView: NSVisualEffectView!
+    private var hostingController: MenubarHostingController?
     private var controller: ZH3Controller!
     private var cancellables = Set<AnyCancellable>()
-    private var eventMonitor: Any?
+    private var globalMouseMonitor: Any?
+    private var spaceObserver: Any?
+    private var appSwitchObserver: Any?
 
     private var lastRenderedSymbol: String?
     private var lastRenderedTitle: String?
     private var pendingStatusItemUpdate: Bool = false
 
+    // Fixed screen-coordinate anchor captured when opening from the status item
+    private var anchorMidX: CGFloat = 0
+    private var anchorTopY: CGFloat = 0
+    private var activeScreenVisibleFrame: NSRect = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+    private var pendingFrameUpdate: Bool = false
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         controller = ZH3Controller()
 
-        popover = NSPopover()
-        popover.behavior = .transient
-        popover.animates = true
-        popover.delegate = self
+        panel = MenubarPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 424, height: 620),
+            styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        panel.isFloatingPanel = true
+        panel.level = .popUpMenu
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.hidesOnDeactivate = false
+        panel.isMovableByWindowBackground = false
+        panel.onEscape = { [weak self] in
+            self?.closePanel()
+        }
+
+        backdropView = NSVisualEffectView(frame: panel.contentRect(forFrameRect: panel.frame))
+        backdropView.material = .popover
+        backdropView.state = .active
+        backdropView.blendingMode = .behindWindow
+        backdropView.autoresizingMask = [.width, .height]
+        backdropView.wantsLayer = true
+        backdropView.layer?.cornerRadius = 12
+        backdropView.layer?.masksToBounds = true
+        backdropView.layer?.borderWidth = 0.75
+        backdropView.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.35).cgColor
+        panel.contentView = backdropView
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
@@ -60,22 +115,122 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
         updateStatusItem()
 
-        eventMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            guard let self, self.popover.isShown else { return }
-            self.popover.performClose(nil)
+        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            guard let self, self.panel.isVisible else { return }
+            self.closePanel()
+        }
+
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        spaceObserver = wsCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.closePanel()
+            }
+        }
+
+        appSwitchObserver = wsCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            guard app?.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+            Task { @MainActor in
+                self?.closePanel()
+            }
         }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        if let eventMonitor {
-            NSEvent.removeMonitor(eventMonitor)
+        if let globalMouseMonitor {
+            NSEvent.removeMonitor(globalMouseMonitor)
         }
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        if let spaceObserver { wsCenter.removeObserver(spaceObserver) }
+        if let appSwitchObserver { wsCenter.removeObserver(appSwitchObserver) }
         controller.shutdown()
     }
 
-    func popoverDidClose(_ notification: Notification) {
-        // Release SwiftUI hosting view hierarchy & transient catalog search list while idle in menubar
-        popover.contentViewController = nil
+    @objc private func handleStatusClick(_ sender: NSStatusBarButton) {
+        guard let event = NSApp.currentEvent else {
+            togglePanel(sender)
+            return
+        }
+        if event.type == .rightMouseUp {
+            closePanel()
+            showQuickContextMenu()
+        } else {
+            togglePanel(sender)
+        }
+    }
+
+    private func togglePanel(_ sender: NSStatusBarButton) {
+        if panel.isVisible {
+            closePanel()
+        } else {
+            openPanel(from: sender)
+        }
+    }
+
+    private func openPanel(from sender: NSStatusBarButton) {
+        let buttonScreenRect: NSRect
+        if let btnWin = sender.window, btnWin.frame.width > 0 {
+            let winRect = sender.convert(sender.bounds, to: nil)
+            buttonScreenRect = btnWin.convertToScreen(winRect)
+        } else {
+            let mouse = NSEvent.mouseLocation
+            buttonScreenRect = NSRect(x: mouse.x - 16, y: mouse.y - 24, width: 32, height: 24)
+        }
+
+        let screen = sender.window?.screen
+            ?? NSScreen.screens.first(where: { $0.frame.contains(buttonScreenRect.origin) })
+            ?? NSScreen.main
+            ?? NSScreen.screens.first
+
+        let screenFrame = screen?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let visibleFrame = screen?.visibleFrame ?? screenFrame
+        activeScreenVisibleFrame = visibleFrame
+
+        // Keep anchor pinned cleanly below the menubar in both normal and full-screen spaces
+        let defaultMenuBarBottom = (visibleFrame.maxY < screenFrame.maxY - 2)
+            ? visibleFrame.maxY
+            : (screenFrame.maxY - 34)
+        let rawTopY = (buttonScreenRect.minY > screenFrame.midY) ? (buttonScreenRect.minY - 6) : (defaultMenuBarBottom - 6)
+        anchorTopY = min(screenFrame.maxY - 26, max(screenFrame.maxY - 64, rawTopY))
+        anchorMidX = buttonScreenRect.midX
+
+        let safeBottomY = visibleFrame.minY + 12
+        let maxTotalHeight = max(460, anchorTopY - safeBottomY)
+        let maxBodyHeight = max(340, maxTotalHeight - 140)
+
+        let rootView = PopoverRootView(controller: controller, maxBodyHeight: maxBodyHeight)
+        let hosting = MenubarHostingController(rootView: rootView)
+        hosting.sizingOptions = []
+        hosting.onLayoutSizeChange = { [weak self] size in
+            self?.schedulePanelResize(to: size)
+        }
+
+        hosting.view.frame = backdropView.bounds
+        hosting.view.autoresizingMask = [.width, .height]
+        backdropView.subviews.forEach { $0.removeFromSuperview() }
+        backdropView.addSubview(hosting.view)
+        self.hostingController = hosting
+
+        hosting.view.layoutSubtreeIfNeeded()
+        let initialSize = hosting.view.fittingSize
+        applyPanelFrame(for: initialSize)
+
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    private func closePanel() {
+        guard panel.isVisible else { return }
+        panel.orderOut(nil)
+        backdropView.subviews.forEach { $0.removeFromSuperview() }
+        hostingController = nil
         controller.trimIdleMemory()
 
         if pendingStatusItemUpdate {
@@ -84,35 +239,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
     }
 
-    @objc private func handleStatusClick(_ sender: NSStatusBarButton) {
-        guard let event = NSApp.currentEvent else {
-            togglePopover(sender)
-            return
-        }
-        if event.type == .rightMouseUp {
-            showQuickContextMenu()
-        } else {
-            togglePopover(sender)
+    private func schedulePanelResize(to size: CGSize) {
+        guard panel.isVisible, !pendingFrameUpdate else { return }
+        pendingFrameUpdate = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.pendingFrameUpdate = false
+            guard self.panel.isVisible, let view = self.hostingController?.view else { return }
+            self.applyPanelFrame(for: view.fittingSize)
         }
     }
 
-    private func togglePopover(_ sender: NSStatusBarButton) {
-        if popover.isShown {
-            popover.performClose(sender)
-        } else {
-            if popover.contentViewController == nil {
-                let hosting = NSHostingController(rootView: PopoverRootView(controller: controller))
-                hosting.sizingOptions = [.preferredContentSize]
-                popover.contentViewController = hosting
-            }
-            NSApp.activate(ignoringOtherApps: true)
-            popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
-            popover.contentViewController?.view.window?.makeKey()
+    private func applyPanelFrame(for fittingSize: CGSize) {
+        let width = max(424, fittingSize.width)
+        let safeBottomY = activeScreenVisibleFrame.minY + 12
+        let maxHeight = max(460, anchorTopY - safeBottomY)
+        let height = min(max(360, fittingSize.height), maxHeight)
+
+        let minX = activeScreenVisibleFrame.minX + 8
+        let maxX = max(minX, activeScreenVisibleFrame.maxX - width - 8)
+        let originX = min(maxX, max(minX, (anchorMidX - width * 0.5).rounded()))
+        let originY = max(safeBottomY, (anchorTopY - height).rounded())
+
+        let target = NSRect(x: originX, y: originY, width: width.rounded(), height: height.rounded())
+        let cur = panel.frame
+        if abs(cur.origin.x - target.origin.x) > 0.5 ||
+           abs(cur.origin.y - target.origin.y) > 0.5 ||
+           abs(cur.size.width - target.size.width) > 0.5 ||
+           abs(cur.size.height - target.size.height) > 0.5 {
+            panel.setFrame(target, display: true, animate: false)
         }
     }
 
     private func scheduleStatusItemUpdate() {
-        if popover.isShown {
+        if panel.isVisible {
             pendingStatusItemUpdate = true
             return
         }
