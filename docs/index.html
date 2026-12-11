@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZH3 Control — Native macOS Controller &amp; Zero-Mic DSP for Fosi Audio ZH3</title>
+  <meta name="description" content="A lightweight native SwiftUI macOS menubar controller and zero-microphone HAL DSP engine (Live AutoEQ, iFi XBass+, eqMac-inspired Room Spatializer) for the Fosi Audio ZH3 DAC/Amp." />
+  <meta property="og:title" content="ZH3 Control — Native macOS App for Fosi Audio ZH3" />
+  <meta property="og:description" content="Hardware clock &amp; format control (44.1–768 kHz), Live AutoEQ, iFi XBass+, and 9-room spatial stage via a zero-mic CoreAudio HAL bridge." />
+  <meta property="og:image" content="https://zephyrsai.github.io/ZH3Control/assets/tab-tone.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #07090d;
+      --bg-elev: #0d1118;
+      --bg-card: #111722;
+      --border: rgba(255, 255, 255, 0.085);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f3f6fb;
+      --text-muted: #9aa6b8;
+      --text-dim: #667387;
+      --accent: #0a84ff;
+      --accent-soft: rgba(10, 132, 255, 0.14);
+      --cyan: #38bdf8;
+      --green: #30d158;
+      --amber: #ff9f0a;
+      --radius: 16px;
+      --font-sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: var(--font-sans);
+      background:
+        radial-gradient(1200px 620px at 16% -8%, rgba(10, 132, 255, 0.16), transparent 60%),
+        radial-gradient(900px 540px at 88% 4%, rgba(56, 189, 248, 0.11), transparent 55%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.58;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    .container {
+      width: min(1140px, 100% - 40px);
+      margin: 0 auto;
+    }
+
+    /* Top Nav */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      background: rgba(7, 9, 13, 0.72);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-mark {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, rgba(10, 132, 255, 0.28), rgba(56, 189, 248, 0.12));
+      border: 1px solid rgba(10, 132, 255, 0.4);
+      display: grid;
+      place-items: center;
+      color: var(--cyan);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-size: 14px;
+      color: var(--text-muted);
+    }
+
+    .nav-links a:hover { color: var(--text); }
+
+    .nav-cta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 9px 16px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: 600;
+      transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+      cursor: pointer;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .btn:active { transform: translateY(1px); }
+
+    .btn-primary {
+      background: linear-gradient(180deg, #1b8fff 0%, #0a78eb 100%);
+      color: #fff;
+      box-shadow: 0 8px 24px rgba(10, 132, 255, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    }
+
+    .btn-primary:hover {
+      box-shadow: 0 10px 30px rgba(10, 132, 255, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+      transform: translateY(-1px);
+    }
+
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.045);
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+
+    .btn-ghost:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    /* Hero */
+    .hero {
+      padding: 72px 0 64px;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.08fr 0.92fr;
+      gap: 54px;
+      align-items: center;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(10, 132, 255, 0.3);
+      color: #7cc0ff;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 500;
+      margin-bottom: 20px;
+    }
+
+    .pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+    }
+
+    h1 {
+      font-size: clamp(36px, 5vw, 56px);
+      line-height: 1.06;
+      letter-spacing: -0.035em;
+      font-weight: 700;
+      margin-bottom: 20px;
+    }
+
+    .gradient-text {
+      background: linear-gradient(125deg, #ffffff 15%, #9bd2ff 60%, #38bdf8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-sub {
+      font-size: 17px;
+      color: var(--text-muted);
+      max-width: 54ch;
+      margin-bottom: 28px;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 34px;
+    }
+
+    .btn-lg {
+      padding: 13px 22px;
+      font-size: 15px;
+      border-radius: 12px;
+    }
+
+    .telemetry-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      padding-top: 22px;
+      border-top: 1px solid var(--border);
+    }
+
+    .stat {
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .stat-val {
+      font-family: var(--font-mono);
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .stat-label {
+      font-size: 11.5px;
+      color: var(--text-dim);
+      margin-top: 2px;
+    }
+
+    /* Interactive Hero Stage */
+    .stage-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .tab-pills {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      padding: 5px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+    }
+
+    .tab-pill {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .tab-pill:hover { color: var(--text); }
+
+    .tab-pill.active {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(10, 132, 255, 0.35);
+    }
+
+    .device-frame {
+      position: relative;
+      padding: 14px;
+      border-radius: 24px;
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.015));
+      border: 1px solid var(--border-strong);
+      box-shadow:
+        0 32px 80px rgba(0, 0, 0, 0.65),
+        0 0 90px rgba(10, 132, 255, 0.14);
+      width: min(444px, 100%);
+    }
+
+    .device-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 14px;
+      transition: opacity 0.2s ease;
+    }
+
+    .stage-caption {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      text-align: center;
+      min-height: 20px;
+    }
+
+    /* Sections */
+    section { padding: 72px 0; }
+
+    .section-head {
+      max-width: 680px;
+      margin-bottom: 38px;
+    }
+
+    .section-kicker {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 10px;
+    }
+
+    h2 {
+      font-size: clamp(26px, 3.4vw, 38px);
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+      margin-bottom: 12px;
+    }
+
+    .section-head p {
+      color: var(--text-muted);
+      font-size: 16px;
+    }
+
+    /* Feature Grid */
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .card:hover {
+      border-color: rgba(10, 132, 255, 0.35);
+      transform: translateY(-2px);
+    }
+
+    .card-badge {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      color: #7cc0ff;
+      margin-bottom: 14px;
+    }
+
+    .card h3 {
+      font-size: 18px;
+      letter-spacing: -0.015em;
+      margin-bottom: 8px;
+    }
+
+    .card p {
+      font-size: 14px;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    /* 4-Tab Showcase Gallery */
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 18px;
+      align-items: start;
+    }
+
+    .shot-card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+      cursor: zoom-in;
+    }
+
+    .shot-card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-3px);
+    }
+
+    .shot-card img {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 10px;
+      margin-bottom: 12px;
+    }
+
+    .shot-title {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .shot-desc {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    /* Signal Chain + Architecture */
+    .pipeline {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 28px;
+    }
+
+    .pipeline-flow {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 22px;
+    }
+
+    .node {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 12px;
+      position: relative;
+    }
+
+    .node-step {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--cyan);
+      margin-bottom: 5px;
+    }
+
+    .node-name {
+      font-size: 13.5px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .node-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    /* Hardware Truth Matrix */
+    .split-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+
+    .matrix-list {
+      list-style: none;
+      display: grid;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .matrix-list li {
+      display: flex;
+      gap: 10px;
+      font-size: 14px;
+      color: var(--text-muted);
+      padding: 10px 12px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    .tag-ok, .tag-hw {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 5px;
+      height: fit-content;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .tag-ok {
+      background: rgba(48, 209, 88, 0.14);
+      color: #5ee384;
+    }
+
+    .tag-hw {
+      background: rgba(255, 159, 10, 0.14);
+      color: #ffb84d;
+    }
+
+    /* Install Box */
+    .install-box {
+      background: linear-gradient(135deg, rgba(10, 132, 255, 0.12), rgba(56, 189, 248, 0.05));
+      border: 1px solid rgba(10, 132, 255, 0.3);
+      border-radius: 20px;
+      padding: 34px;
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 28px;
+      align-items: center;
+    }
+
+    .code-block {
+      background: #06080b;
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 16px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: #dbeafe;
+      overflow-x: auto;
+      line-height: 1.65;
+      position: relative;
+    }
+
+    .copy-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.15); }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(4, 6, 9, 0.86);
+      backdrop-filter: blur(12px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      cursor: zoom-out;
+    }
+
+    .lightbox.open { display: flex; }
+
+    .lightbox img {
+      max-height: 90vh;
+      max-width: 92vw;
+      width: auto;
+      border-radius: 16px;
+      box-shadow: 0 32px 90px rgba(0, 0, 0, 0.85);
+      border: 1px solid var(--border-strong);
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 32px 0 44px;
+      color: var(--text-dim);
+      font-size: 13px;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    @media (max-width: 1024px) {
+      .hero-grid, .install-box, .split-grid { grid-template-columns: 1fr; }
+      .features-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .pipeline-flow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 640px) {
+      .nav-links { display: none; }
+      .telemetry-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .features-grid, .gallery-grid, .pipeline-flow { grid-template-columns: 1fr; }
+      .install-box { padding: 22px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav-inner">
+      <a href="#" class="brand">
+        <span class="brand-mark">ZH3</span>
+        <span>ZH3 Control</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#screenshots">Screenshots</a>
+        <a href="#architecture">Signal Chain</a>
+        <a href="#install">Install</a>
+      </nav>
+      <div class="nav-cta">
+        <a class="btn btn-ghost" href="https://github.com/ZephyrSai/ZH3Control" target="_blank" rel="noopener">GitHub</a>
+        <a class="btn btn-primary" href="https://github.com/ZephyrSai/ZH3Control/releases/download/v1.1.0/ZH3Control-v1.1.0-macOS-arm64.zip">Download v1.1.0</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="eyebrow">
+            <span class="pulse-dot"></span>
+            <span>macOS 14+ · XMOS XU316 · AKM AK4493SEQ · Zero Mic</span>
+          </div>
+          <h1>
+            Precision <span class="gradient-text">Fosi Audio ZH3</span> Control in Your Menubar
+          </h1>
+          <p class="hero-sub">
+            Direct USB hardware clock &amp; format control (up to 768 kHz / 32-bit PCM) paired with a 64-bit zero-microphone DSP engine: Live AutoEQ, iFi XBass+ analog sub-bass lift, and eqMac-inspired Room Spatializer.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary btn-lg" href="https://github.com/ZephyrSai/ZH3Control/releases/download/v1.1.0/ZH3Control-v1.1.0-macOS-arm64.zip">
+              Download Release v1.1.0 (.zip)
+            </a>
+            <a class="btn btn-ghost btn-lg" href="https://github.com/ZephyrSai/ZH3Control/releases" target="_blank" rel="noopener">
+              Release Notes &amp; Checksums
+            </a>
+          </div>
+
+          <div class="telemetry-strip">
+            <div class="stat">
+              <div class="stat-val">768 kHz</div>
+              <div class="stat-label">10 Hardware Clocks</div>
+            </div>
+            <div class="stat">
+              <div class="stat-val">8,850+</div>
+              <div class="stat-label">Live AutoEQ Curves</div>
+            </div>
+            <div class="stat">
+              <div class="stat-val">0.0% CPU</div>
+              <div class="stat-label">Idle &amp; Digital Silence</div>
+            </div>
+            <div class="stat">
+              <div class="stat-val">~35 MB</div>
+              <div class="stat-label">Physical RAM Footprint</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="stage-wrap">
+          <div class="tab-pills" role="tablist" aria-label="App tab preview">
+            <button class="tab-pill active" data-img="assets/tab-tone.png" data-caption="Tone &amp; EQ — Live AutoEQ lookup, combined EQ plot, iFi XBass+ &amp; independent Saved Profiles">Tone &amp; EQ</button>
+            <button class="tab-pill" data-img="assets/tab-output.png" data-caption="Output — Direct ZH3 routing, 44.1–768 kHz hardware clocks, 24/32-bit PCM &amp; DSP chips">Output</button>
+            <button class="tab-pill" data-img="assets/tab-spatial.png" data-caption="Spatial — 9 Hadamard FDN acoustic rooms, Bauer speaker crossfeed, stereo width &amp; balance">Spatial</button>
+            <button class="tab-pill" data-img="assets/tab-hardware.png" data-caption="Hardware — Live USB-C / CoreAudio telemetry, HAL status &amp; ZH3 knob/IR reference">Hardware</button>
+          </div>
+          <div class="device-frame">
+            <img id="hero-preview" src="assets/tab-tone.png" alt="ZH3 Control macOS menubar app screenshot" />
+          </div>
+          <p id="hero-caption" class="stage-caption">
+            Tone &amp; EQ — Live AutoEQ lookup, combined EQ plot, iFi XBass+ &amp; independent Saved Profiles
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Capabilities</div>
+          <h2>Built for bit-perfect purists and headphone tuners alike</h2>
+          <p>Every toggle is compartmentalised, persisted across app restarts and output switches, and bypassed bit-perfectly whenever DSP is off.</p>
+        </div>
+
+        <div class="features-grid">
+          <div class="card">
+            <span class="card-badge">HARDWARE CLOCK</span>
+            <h3>Native 44.1 – 768 kHz Control</h3>
+            <p>Switches the ZH3's internal XMOS clock source and physical stream format (24/32-bit Mixable or Non-Mixable Integer PCM) synced live with the front OLED.</p>
+          </div>
+          <div class="card">
+            <span class="card-badge">LIVE AUTOEQ</span>
+            <h3>8,850+ Headphone Targets</h3>
+            <p>Searches and fetches parametric EQ profiles straight from <code>jaakkopasanen/AutoEq</code> on GitHub with zero stale local cache and adjustable 0–150% correction strength.</p>
+          </div>
+          <div class="card">
+            <span class="card-badge">IFI XBASS+ DSP</span>
+            <h3>Analog Sub-Bass Slam</h3>
+            <p>64-bit <code>Double</code> curves modeled on ZEN Air, ZEN DAC TrueBass, and ZEN CAN XBass, plus a 4-band Custom Curve, 10 Hz subsonic HPF, and C1 anti-clip limiter.</p>
+          </div>
+          <div class="card">
+            <span class="card-badge">EQMAC SPATIAL</span>
+            <h3>9 Acoustic Rooms &amp; Crossfeed</h3>
+            <p>4-channel Hadamard Feedback Delay Network + early reflections (Small Room to Cathedral), Bauer headphone speaker crossfeed, stereo width, balance, and mono check.</p>
+          </div>
+          <div class="card">
+            <span class="card-badge">SAVED PROFILES</span>
+            <h3>Independent Sound Presets</h3>
+            <p>Save, apply, update, or delete full presets combining AutoEQ, XBass+, Custom Curve, and Spatial room stage independently without locking you into XBass+.</p>
+          </div>
+          <div class="card">
+            <span class="card-badge">ZERO MIC HAL</span>
+            <h3>No Privacy Dots, Ultra-Lite</h3>
+            <p>Output-only <code>ZH3Audio.driver</code> + POSIX ring buffer (<code>0</code> input streams, zero <code>AVFoundation</code>). Allocates spatial delay lines lazily and drops to 0.0% CPU on digital silence.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="screenshots">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Interface</div>
+          <h2>Four focused tabs, crisp dark macOS native UI</h2>
+          <p>Click any screenshot to inspect it full-size.</p>
+        </div>
+
+        <div class="gallery-grid">
+          <figure class="shot-card" data-full="assets/tab-output.png">
+            <img src="assets/tab-output.png" alt="Output tab screenshot" loading="lazy" />
+            <figcaption class="shot-title">Output &amp; Clocks</figcaption>
+            <p class="shot-desc">One-click routing, active DSP module chips, 10 sample rates, and XMOS anti-truncation keep-alive.</p>
+          </figure>
+          <figure class="shot-card" data-full="assets/tab-tone.png">
+            <img src="assets/tab-tone.png" alt="Tone and EQ tab screenshot" loading="lazy" />
+            <figcaption class="shot-title">Tone, AutoEQ &amp; XBass+</figcaption>
+            <p class="shot-desc">Saved profiles, live combined frequency plot, live AutoEQ headset lookup, and iFi XBass+ lift.</p>
+          </figure>
+          <figure class="shot-card" data-full="assets/tab-spatial.png">
+            <img src="assets/tab-spatial.png" alt="Spatial tab screenshot" loading="lazy" />
+            <figcaption class="shot-title">Spatial &amp; Soundstage</figcaption>
+            <p class="shot-desc">9 room environments with decay &amp; damping controls, speaker crossfeed, stereo width, and balance.</p>
+          </figure>
+          <figure class="shot-card" data-full="assets/tab-hardware.png">
+            <img src="assets/tab-hardware.png" alt="Hardware diagnostics tab screenshot" loading="lazy" />
+            <figcaption class="shot-title">Hardware &amp; Guide</figcaption>
+            <p class="shot-desc">Live USB-C diagnostics, driver version check, and complete ZH3 knob, gain &amp; AKM filter guide.</p>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture">
+      <div class="container">
+        <div class="pipeline">
+          <div class="section-kicker">Zero-Mic Audio Signal Path</div>
+          <h2>64-bit floating-point chain into Direct USB</h2>
+          <p style="color: var(--text-muted); font-size: 14.5px; margin-top: 6px;">
+            When any DSP module is enabled, macOS routes to the output-only <code>ZH3Audio.driver</code> plugin (0 input streams) over lock-free POSIX shared memory (<code>/zh3_audio_ring_v2</code>) straight to the ZH3's XMOS endpoint.
+          </p>
+          <div class="pipeline-flow">
+            <div class="node">
+              <div class="node-step">01 · HAL</div>
+              <div class="node-name">ZH3Audio.driver</div>
+              <div class="node-sub">Output-only CoreAudio plugin, zero mic permissions</div>
+            </div>
+            <div class="node">
+              <div class="node-step">02 · SHM</div>
+              <div class="node-name">Lock-Free Ring</div>
+              <div class="node-sub">64-bit aligned atomic read/write cursors</div>
+            </div>
+            <div class="node">
+              <div class="node-step">03 · PEQ</div>
+              <div class="node-name">12-Band AutoEQ</div>
+              <div class="node-sub">Live GitHub target curve + preamp scaling</div>
+            </div>
+            <div class="node">
+              <div class="node-step">04 · BASS</div>
+              <div class="node-name">XBass+ / Custom</div>
+              <div class="node-sub">10 Hz HPF + analog shelf + &lt;110 Hz warmth</div>
+            </div>
+            <div class="node">
+              <div class="node-step">05 · STAGE</div>
+              <div class="node-name">FDN Spatializer</div>
+              <div class="node-sub">Bauer crossfeed + 4-ch Hadamard room</div>
+            </div>
+            <div class="node">
+              <div class="node-step">06 · DAC</div>
+              <div class="node-name">Fosi Audio ZH3</div>
+              <div class="node-sub">Lookahead C1 limiter → XMOS XU316 USB-C</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="container split-grid">
+        <div class="card">
+          <div class="section-kicker">Verified via USB &amp; CoreAudio</div>
+          <h3>What works over USB-C</h3>
+          <ul class="matrix-list">
+            <li><span class="tag-ok">USB</span><span>Default &amp; System Output switching + USB-C hot-plug attach/detach detection</span></li>
+            <li><span class="tag-ok">USB</span><span>10 internal clock rates (<code>44.1 / 48 / 88.2 / 96 / 176.4 / 192 / 352.8 / 384 / 705.6 / 768 kHz</code>)</span></li>
+            <li><span class="tag-ok">USB</span><span>Physical stream depth (<code>24-bit</code> / <code>32-bit</code> PCM) &amp; Non-Mixable Integer preference</span></li>
+            <li><span class="tag-ok">DSP</span><span>Full AutoEQ, XBass+, Custom Curve, Spatial Room, and Crossfeed via zero-mic HAL</span></li>
+          </ul>
+        </div>
+        <div class="card">
+          <div class="section-kicker">Hardware-Only Controls</div>
+          <h3>Controlled on the ZH3 unit itself</h3>
+          <ul class="matrix-list">
+            <li><span class="tag-hw">UNIT</span><span>No UAC Feature Unit (<code>0x06</code>) exists in descriptors — OLED volume (<code>0–99</code>) stays on the knob/IR</span></li>
+            <li><span class="tag-hw">UNIT</span><span>Output routing (<code>PO</code> / <code>AUX</code> / <code>LO</code>) via front knob double-press or remote</span></li>
+            <li><span class="tag-hw">UNIT</span><span>Gain stage (<code>L</code> / <code>M</code> / <code>H</code>) &amp; AKM AK4493SEQ Filters (<code>1–6</code>)</span></li>
+            <li><span class="tag-hw">UNIT</span><span>Hardware Bass/Treble tone &amp; UAC 1.0 / 2.0 mode selector</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="install">
+      <div class="container">
+        <div class="install-box">
+          <div>
+            <div class="section-kicker">Get Started · macOS 14.0+</div>
+            <h2>Install in under a minute</h2>
+            <p style="color: var(--text-muted); margin-top: 8px; margin-bottom: 20px;">
+              Download the prebuilt release, move <code>ZH3Control.app</code> to <code>/Applications</code>, and authorize the bundled zero-mic HAL driver from inside the app when enabling DSP.
+            </p>
+            <div class="hero-actions" style="margin-bottom: 0;">
+              <a class="btn btn-primary" href="https://github.com/ZephyrSai/ZH3Control/releases/download/v1.1.0/ZH3Control-v1.1.0-macOS-arm64.zip">Download ZH3Control v1.1.0</a>
+              <a class="btn btn-ghost" href="https://github.com/ZephyrSai/ZH3Control" target="_blank" rel="noopener">Browse Source Code</a>
+            </div>
+          </div>
+          <div class="code-block">
+            <button class="copy-btn" id="copy-cmd">Copy</button>
+<pre id="install-cmd"># Clear macOS Gatekeeper quarantine after unzip
+xattr -cr /Applications/ZH3Control.app
+open /Applications/ZH3Control.app
+
+# Or build &amp; test directly from source
+git clone https://github.com/ZephyrSai/ZH3Control.git
+cd ZH3Control &amp;&amp; swift test &amp;&amp; ./scripts/build_app.sh</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>ZH3 Control · Open-source macOS controller for the Fosi Audio ZH3</span>
+      <span>Built by <a href="https://github.com/ZephyrSai" style="color: var(--text-muted); text-decoration: underline;">@ZephyrSai</a> · AutoEQ data from <code>jaakkopasanen/AutoEq</code></span>
+    </div>
+  </footer>
+
+  <div class="lightbox" id="lightbox" aria-hidden="true">
+    <img id="lightbox-img" src="" alt="Full size screenshot preview" />
+  </div>
+
+  <script>
+    const pills = document.querySelectorAll('.tab-pill');
+    const heroImg = document.getElementById('hero-preview');
+    const heroCaption = document.getElementById('hero-caption');
+
+    pills.forEach((pill) => {
+      pill.addEventListener('click', () => {
+        pills.forEach((p) => p.classList.remove('active'));
+        pill.classList.add('active');
+        heroImg.style.opacity = '0.35';
+        const nextSrc = pill.dataset.img;
+        const nextCaption = pill.dataset.caption;
+        setTimeout(() => {
+          heroImg.src = nextSrc;
+          heroCaption.textContent = nextCaption;
+          heroImg.style.opacity = '1';
+        }, 90);
+      });
+    });
+
+    const lightbox = document.getElementById('lightbox');
+    const lightboxImg = document.getElementById('lightbox-img');
+    document.querySelectorAll('.shot-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        lightboxImg.src = card.dataset.full;
+        lightbox.classList.add('open');
+        lightbox.setAttribute('aria-hidden', 'false');
+      });
+    });
+
+    lightbox.addEventListener('click', () => {
+      lightbox.classList.remove('open');
+      lightbox.setAttribute('aria-hidden', 'true');
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && lightbox.classList.contains('open')) {
+        lightbox.classList.remove('open');
+      }
+    });
+
+    const copyBtn = document.getElementById('copy-cmd');
+    const installCmd = document.getElementById('install-cmd');
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(installCmd.textContent);
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => (copyBtn.textContent = 'Copy'), 1600);
+      } catch (_) {}
+    });
+  </script>
+</body>
+</html>

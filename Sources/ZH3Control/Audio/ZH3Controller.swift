@@ -95,6 +95,7 @@ public final class ZH3Controller: ObservableObject {
         guard isAnyDSPEnabled,
               let drvID = zh3AudioDriverDevice?.id,
               defaultOutputDeviceID == drvID else { return false }
+        if isPreviewMode { return true }
         if case .xbassBridge = audioEngine.mode {
             return true
         }
@@ -191,6 +192,7 @@ public final class ZH3Controller: ObservableObject {
 
     // MARK: - Private Internals
     private let settings: AppSettings
+    private let isPreviewMode: Bool
     private let usbMonitor = ZH3USBMonitor()
     private let autoEqService = AutoEqService()
     private var autoEqCatalog: [AutoEqIndexEntry] = AutoEqService.starterCatalog
@@ -208,8 +210,9 @@ public final class ZH3Controller: ObservableObject {
     private var zh3StreamID: AudioStreamID = kAudioObjectUnknown
     private var zh3FormatListener: AudioObjectPropertyListenerBlock?
 
-    public init(settings: AppSettings = AppSettings()) {
+    public init(settings: AppSettings = AppSettings(), previewOnly: Bool = false) {
         self.settings = settings
+        self.isPreviewMode = previewOnly
         self.preferIntegerFormat = settings.preferIntegerFormat
         self.autoSwitchOnConnect = settings.autoSwitchOnConnect
         self.keepAliveEnabled = settings.keepAlive
@@ -252,6 +255,8 @@ public final class ZH3Controller: ObservableObject {
             spatial: settings.spatialParameters
         )
         self.audioEngine = ZH3AudioEngine(dspProcessor: processor)
+
+        if previewOnly { return }
 
         installSystemListeners()
         refreshAudioDevices(isInitialScan: true)
@@ -296,6 +301,126 @@ public final class ZH3Controller: ObservableObject {
         }
     }
 
+    public static func makeShowcasePreview(autoEqProfile: AutoEqProfile? = nil) -> ZH3Controller {
+        let suiteName = "com.fosizh3.preview.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName) ?? .standard
+        defaults.removePersistentDomain(forName: suiteName)
+        let settings = AppSettings(defaults: defaults)
+        let controller = ZH3Controller(settings: settings, previewOnly: true)
+
+        let zh3 = AudioDeviceInfo(
+            id: 101,
+            uid: "Fosi Audio ZH3",
+            name: "Fosi Audio ZH3",
+            manufacturer: "Fosi Audio",
+            transportType: kAudioDeviceTransportTypeUSB,
+            hasOutput: true,
+            hasInput: false,
+            supportsVolume: false,
+            supportsMute: false
+        )
+        let speakers = AudioDeviceInfo(
+            id: 103,
+            uid: "BuiltInSpeakerDevice",
+            name: "MacBook Pro Speakers",
+            manufacturer: "Apple Inc.",
+            transportType: kAudioDeviceTransportTypeBuiltIn,
+            hasOutput: true,
+            hasInput: false,
+            supportsVolume: true,
+            supportsMute: true
+        )
+        let drv = AudioDeviceInfo(
+            id: 102,
+            uid: "ZH3Audio_UID",
+            name: "ZH3 Audio",
+            manufacturer: "Fosi ZH3",
+            transportType: kAudioDeviceTransportTypeVirtual,
+            hasOutput: true,
+            hasInput: false,
+            supportsVolume: false,
+            supportsMute: false
+        )
+
+        controller.usbInfo = ZH3USBInfo(
+            isConnected: true,
+            vendorID: 0x152A,
+            productID: 0x889B,
+            firmwareVersion: "v1.15",
+            linkSpeedMbps: 480,
+            locationID: 0x01100000
+        )
+        controller.zh3Device = zh3
+        controller.zh3AudioDriverDevice = drv
+        controller.outputDevices = [zh3, speakers]
+        controller.defaultOutputDeviceID = drv.id
+        controller.currentSampleRate = 96000
+        controller.availableSampleRates = [44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000]
+        controller.currentBitDepth = 32
+        controller.availableBitDepths = [24, 32]
+        controller.isCurrentNonMixable = false
+        controller.clockSourceName = "Fosi Internal Clock"
+        controller.isZH3ActiveStream = true
+        controller.isHALDriverInstalled = true
+        controller.isHALDriverFilePresent = true
+        controller.installedDriverVersion = "4"
+        controller.bundledDriverVersion = "4"
+        controller.needsHALDriverUpdate = false
+        controller.preferIntegerFormat = true
+        controller.autoSwitchOnConnect = true
+        controller.keepAliveEnabled = false
+
+        controller.activeAutoEqProfile = autoEqProfile
+        controller.autoEqEnabled = (autoEqProfile != nil)
+        controller.autoEqStrength = 1.0
+        controller.autoEqCatalogCount = 8852
+        controller.hasLiveAutoEqCatalog = true
+        controller.xbassEnabled = true
+        controller.xbassProfile = .zenAir
+        controller.xbassIntensity = 1.0
+        controller.xbassAnalogDrive = 0.25
+        controller.xbassAutoHeadroom = true
+
+        var sp = RoomSpatialParameters()
+        sp.roomEnabled = true
+        sp.roomPreset = .largeRoom
+        sp.roomMix = 0.24
+        sp.roomDamping = 0.35
+        sp.crossfeedAmount = 0.35
+        sp.stereoWidth = 1.15
+        controller.spatialParameters = sp
+
+        let profile1 = SavedProfile(
+            name: "HD 650 Late Night",
+            autoEqEnabled: autoEqProfile != nil,
+            autoEqStrength: 1.0,
+            autoEqProfile: autoEqProfile,
+            xbassEnabled: true,
+            profile: .zenAir,
+            intensity: 1.0,
+            analogDrive: 0.25,
+            autoHeadroom: true,
+            customCurve: XBassCustomCurve(),
+            spatial: sp
+        )
+        let profile2 = SavedProfile(
+            name: "Neutral Studio",
+            autoEqEnabled: autoEqProfile != nil,
+            autoEqStrength: 1.0,
+            autoEqProfile: autoEqProfile,
+            xbassEnabled: false,
+            profile: .zenAir,
+            intensity: 1.0,
+            analogDrive: 0.0,
+            autoHeadroom: true,
+            customCurve: XBassCustomCurve(),
+            spatial: RoomSpatialParameters()
+        )
+        controller.savedProfiles = [profile1, profile2]
+        controller.activeSavedProfileID = profile1.id
+        return controller
+    }
+
     public func shutdown() {
         settings.synchronize()
         let currentDefault = CoreAudioHelper.defaultOutputDeviceID()
@@ -336,6 +461,7 @@ public final class ZH3Controller: ObservableObject {
 
     // MARK: - Device Refresh & Hot-Plug
     public func refreshAudioDevices(isInitialScan: Bool = false) {
+        if isPreviewMode { return }
         let all = CoreAudioHelper.allDevices()
         let foundDriver = all.first { $0.isZH3AudioDriver && $0.hasOutput }
         if zh3AudioDriverDevice != foundDriver {
