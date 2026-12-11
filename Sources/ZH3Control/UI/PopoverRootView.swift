@@ -19,22 +19,26 @@ private struct PopoverBodyHeightKey: PreferenceKey {
 
 struct PopoverRootView: View {
     @ObservedObject var controller: ZH3Controller
-    @State private var selectedTab: PopoverTab
-    @State private var bodyContentHeight: CGFloat = 620
+    let maxBodyHeight: CGFloat?
 
-    init(controller: ZH3Controller) {
+    @State private var selectedTab: PopoverTab
+    @State private var bodyContentHeight: CGFloat = 520
+
+    init(controller: ZH3Controller, maxBodyHeight: CGFloat? = nil) {
         self.controller = controller
+        self.maxBodyHeight = maxBodyHeight
         let saved = PopoverTab(rawValue: controller.selectedTabRawValue) ?? .output
         _selectedTab = State(initialValue: saved)
     }
 
-    private var maxBodyHeight: CGFloat {
+    private var effectiveMaxBodyHeight: CGFloat {
+        if let maxBodyHeight { return max(360, maxBodyHeight) }
         let visibleH = NSScreen.main?.visibleFrame.height ?? 900
-        return min(800, max(540, visibleH - 200))
+        return min(860, max(500, visibleH - 180))
     }
 
     var body: some View {
-        let limit = maxBodyHeight
+        let limit = effectiveMaxBodyHeight
         let targetHeight = min(max(320, bodyContentHeight), limit)
         let needsScroll = bodyContentHeight > limit + 1
 
