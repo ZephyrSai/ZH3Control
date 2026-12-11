@@ -29,7 +29,7 @@ private final class MenubarHostingController: NSHostingController<PopoverRootVie
 
     override func viewDidLayout() {
         super.viewDidLayout()
-        onLayoutSizeChange?(view.fittingSize)
+        onLayoutSizeChange?(sizeThatFits(in: CGSize(width: 424, height: 2400)))
     }
 }
 
@@ -208,7 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let rootView = PopoverRootView(controller: controller, maxBodyHeight: maxBodyHeight)
         let hosting = MenubarHostingController(rootView: rootView)
-        hosting.sizingOptions = []
+        hosting.sizingOptions = [.intrinsicContentSize]
         hosting.onLayoutSizeChange = { [weak self] size in
             self?.schedulePanelResize(to: size)
         }
@@ -220,7 +220,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.hostingController = hosting
 
         hosting.view.layoutSubtreeIfNeeded()
-        let initialSize = hosting.view.fittingSize
+        let initialSize = hosting.sizeThatFits(in: CGSize(width: 424, height: 2400))
         applyPanelFrame(for: initialSize)
 
         panel.makeKeyAndOrderFront(nil)
@@ -245,8 +245,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.pendingFrameUpdate = false
-            guard self.panel.isVisible, let view = self.hostingController?.view else { return }
-            self.applyPanelFrame(for: view.fittingSize)
+            guard self.panel.isVisible, let hosting = self.hostingController else { return }
+            self.applyPanelFrame(for: hosting.sizeThatFits(in: CGSize(width: 424, height: 2400)))
         }
     }
 
