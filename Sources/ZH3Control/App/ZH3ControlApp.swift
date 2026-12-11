@@ -101,7 +101,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             popover.performClose(sender)
         } else {
             if popover.contentViewController == nil {
-                popover.contentViewController = NSHostingController(rootView: PopoverRootView(controller: controller))
+                let hosting = NSHostingController(rootView: PopoverRootView(controller: controller))
+                hosting.sizingOptions = [.preferredContentSize]
+                popover.contentViewController = hosting
             }
             NSApp.activate(ignoringOtherApps: true)
             popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)

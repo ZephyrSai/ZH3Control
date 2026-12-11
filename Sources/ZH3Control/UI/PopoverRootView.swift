@@ -10,9 +10,17 @@ enum PopoverTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+private struct PopoverBodyHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 struct PopoverRootView: View {
     @ObservedObject var controller: ZH3Controller
     @State private var selectedTab: PopoverTab
+    @State private var bodyContentHeight: CGFloat = 620
 
     init(controller: ZH3Controller) {
         self.controller = controller
@@ -20,7 +28,16 @@ struct PopoverRootView: View {
         _selectedTab = State(initialValue: saved)
     }
 
+    private var maxBodyHeight: CGFloat {
+        let visibleH = NSScreen.main?.visibleFrame.height ?? 900
+        return min(800, max(540, visibleH - 200))
+    }
+
     var body: some View {
+        let limit = maxBodyHeight
+        let targetHeight = min(max(320, bodyContentHeight), limit)
+        let needsScroll = bodyContentHeight > limit + 1
+
         VStack(spacing: 0) {
             headerView
                 .padding(.horizontal, 14)
@@ -45,7 +62,7 @@ struct PopoverRootView: View {
 
             Divider()
 
-            ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical, showsIndicators: needsScroll) {
                 Group {
                     switch selectedTab {
                     case .output:
@@ -62,8 +79,19 @@ struct PopoverRootView: View {
                     }
                 }
                 .padding(14)
+                .fixedSize(horizontal: false, vertical: true)
+                .background(
+                    GeometryReader { proxy in
+                        Color.clear.preference(key: PopoverBodyHeightKey.self, value: proxy.size.height)
+                    }
+                )
             }
-            .frame(maxHeight: 560)
+            .frame(height: targetHeight)
+            .onPreferenceChange(PopoverBodyHeightKey.self) { measured in
+                if measured > 10 && abs(bodyContentHeight - measured) > 0.5 {
+                    bodyContentHeight = measured
+                }
+            }
 
             Divider()
 
@@ -71,7 +99,7 @@ struct PopoverRootView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
         }
-        .frame(width: 416)
+        .frame(width: 424)
         .onAppear {
             controller.refreshAudioDevices()
         }
