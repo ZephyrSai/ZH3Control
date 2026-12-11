@@ -1,0 +1,16 @@
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj
+xcuserdata/
+
+# Build & release bundles
+ZH3Control.app/
+ZH3Audio.driver/
+dist/
+*.zip
+*.dmg
+
+# Local agent workspace tooling
+skills/
