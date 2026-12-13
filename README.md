@@ -1,5 +1,7 @@
 # ZH3 Control — Native macOS Menubar App for Fosi Audio ZH3
 
+![ZH3 Control Banner](docs/assets/og-thumbnail.png)
+
 **Live Site & Showcase:** https://zephyrsai.github.io/ZH3Control/ · **Download Release:** https://github.com/ZephyrSai/ZH3Control/releases/latest
 
 A lightweight native SwiftUI / AppKit / CoreAudio macOS menubar controller for the **Fosi Audio ZH3** USB-C DAC & headphone amplifier, exposing **only genuine hardware-supported USB / CoreAudio controls** alongside a zero-microphone **HAL Software DSP Engine** featuring live **AutoEQ**, **iFi XBass+ Analog Sub-Bass Lift**, **Custom Curve**, **eqMac-inspired Room & Soundstage Spatializer**, and **Independent Saved Profiles**.
@@ -40,7 +42,7 @@ A lightweight native SwiftUI / AppKit / CoreAudio macOS menubar controller for t
 
 ## Installation (Prebuilt Release)
 
-1. Download `ZH3Control-v1.1.2-macOS-arm64.zip` from the [Releases](https://github.com/ZephyrSai/ZH3Control/releases) page and unzip it.
+1. Download `ZH3Control-v1.1.3-macOS-arm64.zip` from the [Releases](https://github.com/ZephyrSai/ZH3Control/releases) page and unzip it.
 2. Move `ZH3Control.app` to `/Applications`.
 3. If macOS Gatekeeper blocks the first launch on another Mac, clear the quarantine attribute in Terminal:
    ```bash
